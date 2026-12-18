@@ -135,6 +135,30 @@ export type TransformSpec = {
 };
 
 /**
+ * Where the source a preprocessor is given comes from.
+ */
+export type PreprocessorContext = {
+  /** The path of the file the source is from */
+  path: string;
+  /** What the source is: a whole Markdown file, or one Markdown cell of a notebook */
+  kind: 'markdown' | 'notebook-cell';
+};
+
+/**
+ * A preprocessor changes source text before MyST parses it, as for substitutions or
+ * templating whose output is itself MyST (`{{ name }}` replaced by `` {abbr}`MyST (Markedly Structured Text)` ``).
+ *
+ * Preprocessors run in the order their plugins are loaded, each given the previous one's
+ * output. One that throws is reported against the file, and its input is passed on unchanged.
+ * Keeping the number of lines the same keeps the positions in MyST's messages right.
+ */
+export type PreprocessorSpec = {
+  name: string;
+  doc?: string;
+  run: (source: string, context: PreprocessorContext) => string | Promise<string>;
+};
+
+/**
  * Create MyST plugins that export this from a file,
  * or combine multiple plugins to a single object.
  */
@@ -145,10 +169,11 @@ export type MystPlugin = {
   directives?: DirectiveSpec[];
   roles?: RoleSpec[];
   transforms?: TransformSpec[];
+  preprocessors?: PreprocessorSpec[];
 };
 
 export type ValidatedMystPlugin = Required<
-  Pick<MystPlugin, 'directives' | 'roles' | 'transforms'>
+  Pick<MystPlugin, 'directives' | 'roles' | 'transforms' | 'preprocessors'>
 > & {
   paths: string[];
 };

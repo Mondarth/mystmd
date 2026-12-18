@@ -10,6 +10,7 @@ import type { ISession } from '../session/types.js';
 import { watch } from '../store/reducers.js';
 import type { LoadFileResult } from '../process/file.js';
 import { loadMdFile, loadNotebookFile, loadTexFile } from '../process/file.js';
+import { preprocess } from '../process/preprocess.js';
 import { getSourceFolder } from './links.js';
 
 /**
@@ -74,7 +75,8 @@ export const makeContentParser =
     if (filename.toLowerCase().endsWith('.ipynb')) {
       return loadNotebookFile(session, content, file, opts);
     }
-    return loadMdFile(session, content, file, opts);
+    const source = await preprocess(session, content, { path: filename, kind: 'markdown' });
+    return loadMdFile(session, source, file, opts);
   };
 
 export async function includeFilesTransform(

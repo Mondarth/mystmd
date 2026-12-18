@@ -23,6 +23,7 @@ Every field is optional.
 | `directives` | `DirectiveSpec[]` | See [](#plugins:directive-spec). |
 | `roles` | `RoleSpec[]` | See [](#plugins:role-spec). |
 | `transforms` | `TransformSpec[]` | See [](#plugins:transform-spec). |
+| `preprocessors` | `PreprocessorSpec[]` | See [](#plugins:preprocessor-spec). |
 
 (plugins:directive-spec)=
 
@@ -117,6 +118,44 @@ To receive the body as parsed AST, declare `body: { type: 'myst' }`.
 The slot exists because every unified plugin takes options, but MyST has no way to set them from `myst.yml`.
 `utils.select` and `utils.selectAll` wrap [unist-util-select](https://github.com/syntax-tree/unist-util-select), so no import is needed.
 The exact ordering of both stages is in [`myst-cli/src/process/mdast.ts`](https://github.com/jupyter-book/mystmd/blob/main/packages/myst-cli/src/process/mdast.ts).
+
+(plugins:preprocessor-spec)=
+
+## `PreprocessorSpec`
+
+A preprocessor changes a page's source text before MyST parses it.
+Use one where what you write is itself MyST that must be parsed where it lands, such as substitutions or templating: a transform runs after parsing, too late for that.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | `string` | Shown in errors. Required. |
+| `doc` | `string` | Description. |
+| `run` | `(source, context) => string` or a `Promise` of one | Returns the text MyST parses in place of `source`. Required. |
+
+`context.path` is the file the source comes from, and `context.kind` is what it is:
+
+| Kind | Source |
+| --- | --- |
+| `'markdown'` | A whole Markdown file, its frontmatter included, or one included as MyST with `{include}`. |
+| `'notebook-cell'` | One Markdown cell of a notebook. Code cells are never preprocessed. |
+
+Preprocessors run in the order their plugins are loaded, each given the previous one's output.
+One that throws, or returns anything but text, is reported against the file (`preprocessor-runs`), and its input is passed on unchanged.
+Positions in MyST's messages are those of the preprocessed text, so a preprocessor that keeps the number of lines the same keeps them right.
+`{literalinclude}` shows a file as it is, and LaTeX and other sources are not preprocessed.
+
+```{code} javascript
+:filename: substitutions.mjs
+const values = { version: '{abbr}`v1.3 (released 2026)`' };
+
+const substitutions = {
+  name: 'substitutions',
+  doc: 'Writes each {{ name }} as its value, before parsing.',
+  run: (source) => source.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) => values[key] ?? match),
+};
+
+export default { name: 'Substitutions', preprocessors: [substitutions] };
+```
 
 (plugins:warnings)=
 

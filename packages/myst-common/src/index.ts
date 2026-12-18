@@ -54,6 +54,8 @@ export type {
   PluginOptions,
   PluginUtils,
   TransformSpec,
+  PreprocessorSpec,
+  PreprocessorContext,
   FrontmatterPart,
   FrontmatterParts,
 } from './types.js';

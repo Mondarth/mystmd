@@ -24,6 +24,10 @@ roles
 : Add or overwrite roles, which provide an inline extension point.
 : For example, create a role for showing units, `` {si}`4 kg per meter squared` ``.
 
+preprocessors
+: These plugins change a page's source text before it is parsed.
+: For example, substitutions or templating whose output is itself MyST.
+
 transforms
 : These plugins transform the document source while it is rendered.
 : For example, add metadata or transform a link to a DOI.

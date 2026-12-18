@@ -21,6 +21,7 @@ import { addWarningForFile } from '../utils/addWarningForFile.js';
 import { resolveToAbsolute } from '../utils/resolveToAbsolute.js';
 import { loadBibTeXCitationRenderers } from './citations.js';
 import { parseMyst } from './myst.js';
+import { preprocess } from './preprocess.js';
 import { processNotebookFull } from './notebook.js';
 import { selectors } from '../store/index.js';
 import { defined, incrementOptions, validateObjectKeys, validateEnum } from 'simple-validators';
@@ -244,13 +245,17 @@ export async function loadFile(
   let pre: PreRendererData | undefined;
   let successMessage: string | undefined;
   try {
-    const content = fs.readFileSync(file).toString();
+    const ext = extension || parseFilePath(file).ext.toLowerCase();
+    const raw = fs.readFileSync(file).toString();
+    // Markdown is preprocessed before the cache is checked: a change in what a preprocessor
+    // writes, from the same file, is a change to the file.
+    const content =
+      ext === '.md' ? await preprocess(session, raw, { path: file, kind: 'markdown' }) : raw;
     const { sha256, useCache } = checkCache(cache, content, file);
     if (useCache) {
       successMessage = `loadFile: ${file} already loaded.`;
       pre = cache.$getMdast(file)?.pre;
     } else {
-      const ext = extension || parseFilePath(file).ext.toLowerCase();
       let loadResult: LoadFileResult | undefined;
       switch (ext) {
         case '.md': {

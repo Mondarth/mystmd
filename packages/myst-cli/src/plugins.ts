@@ -19,6 +19,7 @@ export async function loadPlugins(
     directives: [],
     roles: [],
     transforms: [],
+    preprocessors: [],
     paths: [],
   };
 
@@ -111,11 +112,14 @@ export async function loadPlugins(
     const directives = plugin.directives || pluginLoader.module.directives;
     const roles = plugin.roles || pluginLoader.module.roles;
     const transforms = plugin.transforms || pluginLoader.module.transforms;
+    const preprocessors = plugin.preprocessors || pluginLoader.module.preprocessors;
     session.log.info(
       `🔌 ${plugin?.name ?? 'Unnamed Plugin'} (${pluginLoader.path}) loaded: ${plural(
         '%s directive(s)',
         directives,
-      )}, ${plural('%s role(s)', roles)}, ${plural('%s transform(s)', transforms)}`,
+      )}, ${plural('%s role(s)', roles)}, ${plural('%s transform(s)', transforms)}${
+        preprocessors?.length ? `, ${plural('%s preprocessor(s)', preprocessors)}` : ''
+      }`,
     );
     if (directives) {
       // TODO: validate each directive
@@ -128,6 +132,10 @@ export async function loadPlugins(
     if (transforms) {
       // TODO: validate each transform
       loadedPlugins.transforms.push(...transforms);
+    }
+    if (preprocessors) {
+      // TODO: validate each preprocessor
+      loadedPlugins.preprocessors.push(...preprocessors);
     }
     loadedPlugins.paths.push(pluginLoader.path);
   });

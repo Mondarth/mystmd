@@ -100,6 +100,7 @@ export enum RuleId {
   staticActionFileCopied = 'static-action-file-copied',
   // Plugins
   pluginLoads = 'plugin-loads',
+  preprocessorRuns = 'preprocessor-runs',
   // Container rules
   containerChildrenValid = 'container-children-valid',
   // File rules
@@ -220,6 +221,7 @@ export const RULE_ID_DESCRIPTIONS: Record<RuleId, string> = {
   [RuleId.staticActionFileCopied]: 'Static action file copies successfully',
   // Plugins
   [RuleId.pluginLoads]: 'Plugin loads and executes without errors',
+  [RuleId.preprocessorRuns]: "A plugin's preprocessor runs without errors",
   // Container rules
   [RuleId.containerChildrenValid]: 'Container has valid child elements',
   // File rules
