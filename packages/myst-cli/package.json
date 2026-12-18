@@ -41,6 +41,7 @@
     "npm": ">=10"
   },
   "dependencies": {
+    "@jridgewell/trace-mapping": "^0.3.31",
     "@jupyterlab/services": "^7.6.0",
     "@reduxjs/toolkit": "^2.1.0",
     "adm-zip": "^0.6.1",
@@ -132,6 +133,7 @@
     "@types/which": "^3.0.0",
     "@types/ws": "^8.18.1",
     "concurrently": "^8.2.0",
+    "magic-string": "^1.4.5",
     "memfs": "^3.5.3",
     "@types/unist": "^3.0.3"
   }

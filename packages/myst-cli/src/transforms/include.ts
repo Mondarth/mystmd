@@ -75,8 +75,11 @@ export const makeContentParser =
     if (filename.toLowerCase().endsWith('.ipynb')) {
       return loadNotebookFile(session, content, file, opts);
     }
-    const source = await preprocess(session, content, { path: filename, kind: 'markdown' });
-    return loadMdFile(session, source, file, opts);
+    const { source, mapPoint } = await preprocess(session, content, {
+      path: filename,
+      kind: 'markdown',
+    });
+    return loadMdFile(session, source, file, { ...opts, mapPoint });
   };
 
 export async function includeFilesTransform(

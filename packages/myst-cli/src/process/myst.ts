@@ -10,6 +10,8 @@ import type { ISession } from '../session/types.js';
 import { logMessagesFromVFile } from '../utils/logging.js';
 import type { GenericParent } from 'myst-common';
 import { selectCurrentProjectConfig } from '../store/selectors.js';
+import type { PointMapper } from './preprocess.js';
+import { mapMessagePositions, mapTreePositions } from './preprocess.js';
 
 /**
  * Boiled-down options for parseMyst
@@ -19,6 +21,8 @@ import { selectCurrentProjectConfig } from '../store/selectors.js';
  */
 type Options = {
   ignoreFrontmatter?: boolean;
+  /** Traces a point in preprocessed content back to the text as written (preprocess.ts) */
+  mapPoint?: PointMapper;
 };
 
 export function getMystParserOptions(session: ISession, opts?: Options): Partial<AllOptions> {
@@ -68,6 +72,10 @@ export function parseMyst(
   vfile.path = file;
   const parserOptions = getMystParserOptions(session, opts);
   const parsed = mystParse(content, { ...parserOptions, vfile });
+  if (opts?.mapPoint) {
+    mapTreePositions(parsed, opts.mapPoint);
+    mapMessagePositions(vfile, opts.mapPoint);
+  }
   logMessagesFromVFile(session, vfile);
   return parsed;
 }

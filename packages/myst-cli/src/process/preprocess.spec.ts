@@ -7,6 +7,7 @@ import { selectFileWarnings } from '../store/selectors';
 import { loadFile } from './file';
 import { preprocess } from './preprocess';
 import { makeContentParser } from '../transforms/include';
+import MagicString from 'magic-string';
 
 vi.mock('fs', () => ({ ['default']: memfs.fs }));
 
@@ -34,9 +35,9 @@ function nodesOf(node: GenericNode): GenericNode[] {
 describe('preprocess', () => {
   it('returns the source as it is, with no preprocessors', async () => {
     const session = new Session();
-    expect(await preprocess(session, 'Hello', { path: 'index.md', kind: 'markdown' })).toBe(
-      'Hello',
-    );
+    expect(
+      (await preprocess(session, 'Hello', { path: 'index.md', kind: 'markdown' })).source,
+    ).toBe('Hello');
   });
 
   it('runs each preprocessor in turn, on the previous one’s output, sync or async', async () => {
@@ -44,7 +45,7 @@ describe('preprocess', () => {
       { name: 'first', run: (source) => `${source} one` },
       { name: 'second', run: async (source) => `${source} two` },
     );
-    expect(await preprocess(session, 'zero', { path: 'index.md', kind: 'markdown' })).toBe(
+    expect((await preprocess(session, 'zero', { path: 'index.md', kind: 'markdown' })).source).toBe(
       'zero one two',
     );
   });
@@ -66,7 +67,9 @@ describe('preprocess', () => {
       },
       { name: 'after', run: (source) => `${source}!` },
     );
-    expect(await preprocess(session, 'kept', { path: 'index.md', kind: 'markdown' })).toBe('kept!');
+    expect((await preprocess(session, 'kept', { path: 'index.md', kind: 'markdown' })).source).toBe(
+      'kept!',
+    );
     const warnings = selectFileWarnings(session.store.getState(), 'index.md');
     expect(warnings).toHaveLength(1);
     expect(warnings?.[0]).toMatchObject({ kind: 'error', ruleId: RuleId.preprocessorRuns });
@@ -76,7 +79,9 @@ describe('preprocess', () => {
 
   it('reports a preprocessor that returns anything but text', async () => {
     const session = sessionWith({ name: 'odd', run: () => undefined as unknown as string });
-    expect(await preprocess(session, 'kept', { path: 'index.md', kind: 'markdown' })).toBe('kept');
+    expect((await preprocess(session, 'kept', { path: 'index.md', kind: 'markdown' })).source).toBe(
+      'kept',
+    );
     expect(selectFileWarnings(session.store.getState(), 'index.md')?.[0].message).toContain(
       'not text',
     );
@@ -135,5 +140,125 @@ describe('loading files with preprocessors', () => {
     memfs.vol.fromJSON({ 'index.md': 'Written in {{ name }}.' });
     const pre = await loadFile(new Session(), 'index.md');
     expect(JSON.stringify(pre?.mdast)).toContain('{{ name }}');
+  });
+});
+
+/** `{{ name }}` written as the value given for it, with a source map back to the text as written */
+function mappedSubstitutions(values: Record<string, string>): PreprocessorSpec {
+  return {
+    name: 'mapped substitutions',
+    run: (source) => {
+      const text = new MagicString(source);
+      for (const match of source.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+        const value = values[match[1]];
+        if (value !== undefined) text.overwrite(match.index, match.index + match[0].length, value);
+      }
+      return { source: text.toString(), map: text.generateMap({ hires: 'boundary' }) };
+    },
+  };
+}
+
+describe('source maps', () => {
+  it('trace a point back through a preprocessor’s map', async () => {
+    const session = sessionWith(mappedSubstitutions({ name: 'a much longer value' }));
+    const { source, mapPoint } = await preprocess(session, 'One {{ name }} two', {
+      path: 'index.md',
+      kind: 'markdown',
+    });
+    expect(source).toBe('One a much longer value two');
+    // "two", after the substitution, is at column 25 in the preprocessed text and 16 as written.
+    expect(mapPoint?.({ line: 1, column: 25 })).toEqual({ line: 1, column: 16 });
+    expect(mapPoint?.({ line: 1, column: 1 })).toEqual({ line: 1, column: 1 });
+  });
+
+  it('trace a point back through each map in turn, a preprocessor without one keeping positions', async () => {
+    const session = sessionWith(
+      mappedSubstitutions({ name: 'one\ntwo' }),
+      { name: 'unmapped', run: (source) => source.toUpperCase() },
+      {
+        name: 'prefixed',
+        run: (source) => {
+          const text = new MagicString(source);
+          text.prepend('% Generated\n% two lines\n');
+          return { source: text.toString(), map: text.generateMap({ hires: 'boundary' }) };
+        },
+      },
+    );
+    const { source, mapPoint } = await preprocess(session, 'A {{ name }}\nEnd', {
+      path: 'index.md',
+      kind: 'markdown',
+    });
+    expect(source).toBe('% Generated\n% two lines\nA ONE\nTWO\nEND');
+    // "END": line 5 of the preprocessed text, line 2 as written.
+    expect(mapPoint?.({ line: 5, column: 1 })).toEqual({ line: 2, column: 1 });
+  });
+
+  it('report a map that cannot be read, keeping the text, positions left as they are', async () => {
+    const session = sessionWith({
+      name: 'bad map',
+      run: (source) => ({ source: `${source}!`, map: { version: 3, mappings: 7 } as never }),
+    });
+    const { source, mapPoint } = await preprocess(session, 'kept', {
+      path: 'index.md',
+      kind: 'markdown',
+    });
+    expect(source).toBe('kept!');
+    expect(mapPoint).toBeUndefined();
+    const warnings = selectFileWarnings(session.store.getState(), 'index.md');
+    expect(warnings?.[0]).toMatchObject({ kind: 'warn', ruleId: RuleId.preprocessorRuns });
+    expect(warnings?.[0].message).toContain('could not be read');
+  });
+
+  const page = ['{{ intro }}', '', ':::{nonexistent}', ':::', '', 'Text {unknownrole}`x`'].join(
+    '\n',
+  );
+  const intro = 'One\n\nTwo\n\nThree';
+
+  it('put what MyST reports, and the parsed tree, at their places in the file as written', async () => {
+    memfs.vol.fromJSON({ 'index.md': page });
+    const session = sessionWith(mappedSubstitutions({ intro }));
+    const pre = await loadFile(session, 'index.md');
+    const warnings = selectFileWarnings(session.store.getState(), 'index.md') ?? [];
+    const directive = warnings.find((warning) => warning.message.includes('nonexistent'));
+    const role = warnings.find((warning) => warning.message.includes('unknownrole'));
+    expect(directive?.position?.start.line).toBe(3);
+    expect(role?.position?.start).toMatchObject({ line: 6, column: 6 });
+    const text = nodesOf(pre?.mdast as GenericNode).find(
+      (node) => node.type === 'text' && node.value === 'Text ',
+    );
+    expect(text?.position?.start.line).toBe(6);
+  });
+
+  it('leave positions as preprocessed where a preprocessor gives no map', async () => {
+    memfs.vol.fromJSON({ 'index.md': page });
+    const session = sessionWith(substitutions({ intro }));
+    await loadFile(session, 'index.md');
+    const warnings = selectFileWarnings(session.store.getState(), 'index.md') ?? [];
+    // Four lines more, from the substitution: as documented, positions are then the parsed text's.
+    expect(
+      warnings.find((warning) => warning.message.includes('nonexistent'))?.position?.start.line,
+    ).toBe(7);
+  });
+
+  it('put a notebook cell’s messages at their places in the cell as written', async () => {
+    const notebook = {
+      cells: [
+        {
+          cell_type: 'markdown',
+          metadata: {},
+          source: ['{{ intro }}\n', '\n', 'Then {unknownrole}`x`'],
+        },
+      ],
+      metadata: {},
+      nbformat: 4,
+      nbformat_minor: 5,
+    };
+    memfs.vol.fromJSON({ 'nb.ipynb': JSON.stringify(notebook) });
+    const session = sessionWith(mappedSubstitutions({ intro }));
+    await loadFile(session, 'nb.ipynb');
+    const role = (selectFileWarnings(session.store.getState(), 'nb.ipynb') ?? []).find((warning) =>
+      warning.message.includes('unknownrole'),
+    );
+    expect(role?.position?.start).toMatchObject({ line: 3, column: 6 });
   });
 });

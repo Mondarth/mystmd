@@ -22,6 +22,7 @@ import { resolveToAbsolute } from '../utils/resolveToAbsolute.js';
 import { loadBibTeXCitationRenderers } from './citations.js';
 import { parseMyst } from './myst.js';
 import { preprocess } from './preprocess.js';
+import type { PointMapper } from './preprocess.js';
 import { processNotebookFull } from './notebook.js';
 import { selectors } from '../store/index.js';
 import { defined, incrementOptions, validateObjectKeys, validateEnum } from 'simple-validators';
@@ -31,6 +32,8 @@ type LoadFileOptions = {
   preFrontmatter?: Record<string, any>;
   keepTitleNode?: boolean;
   kind?: SourceFileKind;
+  /** Traces a point in preprocessed content back to the text as written */
+  mapPoint?: PointMapper;
 };
 
 export type LoadFileResult = {
@@ -57,7 +60,7 @@ export function loadMdFile(
 ): LoadFileResult {
   const vfile = new VFile();
   vfile.path = file;
-  const mdast = parseMyst(session, content, file);
+  const mdast = parseMyst(session, content, file, { mapPoint: opts?.mapPoint });
   const { frontmatter, identifiers } = getPageFrontmatter(
     session,
     mdast,
@@ -249,8 +252,10 @@ export async function loadFile(
     const raw = fs.readFileSync(file).toString();
     // Markdown is preprocessed before the cache is checked: a change in what a preprocessor
     // writes, from the same file, is a change to the file.
-    const content =
-      ext === '.md' ? await preprocess(session, raw, { path: file, kind: 'markdown' }) : raw;
+    const { source: content, mapPoint } =
+      ext === '.md'
+        ? await preprocess(session, raw, { path: file, kind: 'markdown' })
+        : { source: raw, mapPoint: undefined };
     const { sha256, useCache } = checkCache(cache, content, file);
     if (useCache) {
       successMessage = `loadFile: ${file} already loaded.`;
@@ -259,7 +264,7 @@ export async function loadFile(
       let loadResult: LoadFileResult | undefined;
       switch (ext) {
         case '.md': {
-          loadResult = loadMdFile(session, content, file, opts);
+          loadResult = loadMdFile(session, content, file, { ...opts, mapPoint });
           break;
         }
         case '.ipynb': {

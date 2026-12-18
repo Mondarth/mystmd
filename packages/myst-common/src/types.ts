@@ -145,17 +145,43 @@ export type PreprocessorContext = {
 };
 
 /**
+ * A source map (version 3), from a preprocessor's output back to its input,
+ * as `magic-string`'s `generateMap()` and most source-transforming tools produce.
+ */
+export type PreprocessorSourceMap = {
+  /** 3, the source map format's version */
+  version: number;
+  mappings: string;
+  sources: (string | null)[];
+  names: string[];
+  file?: string | null;
+  sourceRoot?: string;
+  sourcesContent?: (string | null)[];
+};
+
+/**
+ * What a preprocessor returns: the text MyST parses in place of its input, alone,
+ * or with a source map from it back to its input, which MyST uses to report positions
+ * in the input. Text alone is taken to keep every line and column where it was.
+ */
+export type PreprocessorResult = string | { source: string; map?: PreprocessorSourceMap };
+
+/**
  * A preprocessor changes source text before MyST parses it, as for substitutions or
  * templating whose output is itself MyST (`{{ name }}` replaced by `` {abbr}`MyST (Markedly Structured Text)` ``).
  *
  * Preprocessors run in the order their plugins are loaded, each given the previous one's
  * output. One that throws is reported against the file, and its input is passed on unchanged.
- * Keeping the number of lines the same keeps the positions in MyST's messages right.
+ * Positions in MyST's messages are traced back through each preprocessor's source map, where it
+ * returns one, to the file as written.
  */
 export type PreprocessorSpec = {
   name: string;
   doc?: string;
-  run: (source: string, context: PreprocessorContext) => string | Promise<string>;
+  run: (
+    source: string,
+    context: PreprocessorContext,
+  ) => PreprocessorResult | Promise<PreprocessorResult>;
 };
 
 /**

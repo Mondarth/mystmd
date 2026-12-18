@@ -56,6 +56,8 @@ export type {
   TransformSpec,
   PreprocessorSpec,
   PreprocessorContext,
+  PreprocessorResult,
+  PreprocessorSourceMap,
   FrontmatterPart,
   FrontmatterParts,
 } from './types.js';

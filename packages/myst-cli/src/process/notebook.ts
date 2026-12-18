@@ -160,13 +160,17 @@ export async function processNotebookFull(
     async (P, cell: ICell, index) => {
       const acc = await P;
       if (cell.cell_type === CELL_TYPES.markdown) {
-        const cellContent = await preprocess(session, ensureString(cell.source), {
-          path: file,
-          kind: 'notebook-cell',
-        });
+        const { source: cellContent, mapPoint } = await preprocess(
+          session,
+          ensureString(cell.source),
+          { path: file, kind: 'notebook-cell' },
+        );
         // If the first cell is a frontmatter block, do not put a block break above it
         const omitBlockDivider = index === 0 && cellContent.startsWith('---\n');
-        const cellMdast = parseMyst(session, cellContent, file, { ignoreFrontmatter: index > 0 });
+        const cellMdast = parseMyst(session, cellContent, file, {
+          ignoreFrontmatter: index > 0,
+          mapPoint,
+        });
         if (cell.attachments) {
           replaceAttachmentsTransform(session, cellMdast, cell.attachments as IAttachments, file);
         }

@@ -130,7 +130,7 @@ Use one where what you write is itself MyST that must be parsed where it lands, 
 | --- | --- | --- |
 | `name` | `string` | Shown in errors. Required. |
 | `doc` | `string` | Description. |
-| `run` | `(source, context) => string` or a `Promise` of one | Returns the text MyST parses in place of `source`. Required. |
+| `run` | `(source, context) => result` or a `Promise` of one | Returns the text MyST parses in place of `source`: a string, or `{ source, map }` with a source map. Required. |
 
 `context.path` is the file the source comes from, and `context.kind` is what it is:
 
@@ -141,21 +141,41 @@ Use one where what you write is itself MyST that must be parsed where it lands, 
 
 Preprocessors run in the order their plugins are loaded, each given the previous one's output.
 One that throws, or returns anything but text, is reported against the file (`preprocessor-runs`), and its input is passed on unchanged.
-Positions in MyST's messages are those of the preprocessed text, so a preprocessor that keeps the number of lines the same keeps them right.
 `{literalinclude}` shows a file as it is, and LaTeX and other sources are not preprocessed.
+
+### Positions and source maps
+
+MyST reports positions, in its messages and in the AST, in the file as written.
+To trace them back through a preprocessor's changes, return a [source map](https://tc39.es/ecma426/) (version 3) from the preprocessor's output to its input, as `{ source, map }`.
+MyST traces each position back through every preprocessor's map in turn, from the last to the first.
+A preprocessor that returns a string alone is taken to keep every line and column where they were; one that moves text without a map leaves positions where they are in the parsed text.
+A map that cannot be read is reported, and positions are then traced no further than it.
+
+[`magic-string`](https://github.com/Rich-Harris/magic-string) makes both the text and its map:
 
 ```{code} javascript
 :filename: substitutions.mjs
+import MagicString from 'magic-string';
+
 const values = { version: '{abbr}`v1.3 (released 2026)`' };
 
 const substitutions = {
   name: 'substitutions',
   doc: 'Writes each {{ name }} as its value, before parsing.',
-  run: (source) => source.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) => values[key] ?? match),
+  run: (source) => {
+    const text = new MagicString(source);
+    for (const match of source.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+      const value = values[match[1]];
+      if (value !== undefined) text.overwrite(match.index, match.index + match[0].length, value);
+    }
+    return { source: text.toString(), map: text.generateMap({ hires: 'boundary' }) };
+  },
 };
 
 export default { name: 'Substitutions', preprocessors: [substitutions] };
 ```
+
+A position inside the inserted text is traced to where the `{{ name }}` it replaced begins, give or take its offset within the value.
 
 (plugins:warnings)=
 
