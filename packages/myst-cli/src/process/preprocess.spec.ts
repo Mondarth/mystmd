@@ -191,6 +191,27 @@ describe('source maps', () => {
     expect(source).toBe('% Generated\n% two lines\nA ONE\nTWO\nEND');
     // "END": line 5 of the preprocessed text, line 2 as written.
     expect(mapPoint?.({ line: 5, column: 1 })).toEqual({ line: 2, column: 1 });
+    // The step without a map kept every line: nothing to report.
+    expect(selectFileWarnings(session.store.getState(), 'index.md') ?? []).toEqual([]);
+  });
+
+  it('report a step without a map that adds or removes lines, as positions past it may be off', async () => {
+    const session = sessionWith(
+      mappedSubstitutions({ name: 'value' }),
+      { name: 'line-adding', run: (source) => `Added\n${source}` },
+      mappedSubstitutions({}),
+    );
+    const { source } = await preprocess(session, 'A {{ name }}\nEnd', {
+      path: 'index.md',
+      kind: 'markdown',
+    });
+    expect(source).toBe('Added\nA value\nEnd');
+    const warnings = selectFileWarnings(session.store.getState(), 'index.md') ?? [];
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ kind: 'warn', ruleId: RuleId.preprocessorRuns });
+    expect(warnings[0].message).toContain(
+      'Preprocessor "line-adding" changed the number of lines without returning a source map',
+    );
   });
 
   it('report a map that cannot be read, keeping the text, positions left as they are', async () => {
@@ -234,10 +255,14 @@ describe('source maps', () => {
     const session = sessionWith(substitutions({ intro }));
     await loadFile(session, 'index.md');
     const warnings = selectFileWarnings(session.store.getState(), 'index.md') ?? [];
-    // Four lines more, from the substitution: as documented, positions are then the parsed text's.
+    // Four lines more, from the substitution: as documented, positions are then the parsed text's,
+    // which is reported.
     expect(
       warnings.find((warning) => warning.message.includes('nonexistent'))?.position?.start.line,
     ).toBe(7);
+    expect(
+      warnings.some((warning) => warning.message.includes('without returning a source map')),
+    ).toBe(true);
   });
 
   it('put a notebook cell’s messages at their places in the cell as written', async () => {

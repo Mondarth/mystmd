@@ -17,6 +17,11 @@ export type Preprocessed = {
   mapPoint?: PointMapper;
 };
 
+/** The number of lines in a text */
+function lineCount(text: string): number {
+  return text.split('\n').length;
+}
+
 /**
  * Trace a point back through one source map
  *
@@ -42,7 +47,8 @@ function tracePoint(point: Point, map: TraceMap): Point {
  * A preprocessor that throws, or returns something other than text, is reported against the
  * file, and its input is passed on unchanged. A source map a preprocessor returns is kept, to
  * trace positions back to the text as written; one that cannot be read is reported, and that
- * preprocessor is taken to have kept every position.
+ * preprocessor is taken to have kept every position, as one that returns text alone is. Text
+ * alone with lines added or removed is reported, as positions in the file may then be off.
  *
  * @param session session with plugins and logging
  * @param source the source text: a Markdown file, or a notebook's Markdown cell
@@ -61,6 +67,16 @@ export async function preprocess(
     try {
       const result: unknown = await preprocessor.run(current, context);
       if (typeof result === 'string') {
+        // Text alone is taken to keep every position: one with lines added or removed cannot have.
+        if (lineCount(result) !== lineCount(current)) {
+          addWarningForFile(
+            session,
+            context.path,
+            `Preprocessor "${preprocessor.name}" changed the number of lines without returning a source map, so positions in this file may be off`,
+            'warn',
+            { ruleId: RuleId.preprocessorRuns },
+          );
+        }
         current = result;
         continue;
       }

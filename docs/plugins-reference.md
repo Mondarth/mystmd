@@ -149,6 +149,7 @@ MyST reports positions, in its messages and in the AST, in the file as written.
 To trace them back through a preprocessor's changes, return a [source map](https://tc39.es/ecma426/) (version 3) from the preprocessor's output to its input, as `{ source, map }`.
 MyST traces each position back through every preprocessor's map in turn, from the last to the first.
 A preprocessor that returns a string alone is taken to keep every line and column where they were; one that moves text without a map leaves positions where they are in the parsed text.
+One that returns a string with lines added or removed is reported (`preprocessor-runs`), as positions in the file may then be off: return a map instead.
 A map that cannot be read is reported, and positions are then traced no further than it.
 
 [`magic-string`](https://github.com/Rich-Harris/magic-string) makes both the text and its map:
